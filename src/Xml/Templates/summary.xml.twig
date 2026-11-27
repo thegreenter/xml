@@ -1,4 +1,3 @@
-{% apply spaceless %}
 <?xml version="1.0" encoding="utf-8"?>
 <SummaryDocuments xmlns="urn:sunat:names:specification:ubl:peru:schema:xsd:SummaryDocuments-1" xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2" xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2" xmlns:sac="urn:sunat:names:specification:ubl:peru:schema:xsd:SunatAggregateComponents-1">
     <ext:UBLExtensions>
@@ -12,22 +11,7 @@
     <cbc:ReferenceDate>{{ doc.fecGeneracion|date('Y-m-d') }}</cbc:ReferenceDate>
     <cbc:IssueDate>{{ doc.fecResumen|date('Y-m-d') }}</cbc:IssueDate>
     {% set emp = doc.company %}
-    <cac:Signature>
-        <cbc:ID>SIGN{{ emp.ruc }}</cbc:ID>
-        <cac:SignatoryParty>
-            <cac:PartyIdentification>
-                <cbc:ID>{{ emp.ruc }}</cbc:ID>
-            </cac:PartyIdentification>
-            <cac:PartyName>
-                <cbc:Name><![CDATA[{{ emp.razonSocial|raw }}]]></cbc:Name>
-            </cac:PartyName>
-        </cac:SignatoryParty>
-        <cac:DigitalSignatureAttachment>
-            <cac:ExternalReference>
-                <cbc:URI>#GREENTER-SIGN</cbc:URI>
-            </cac:ExternalReference>
-        </cac:DigitalSignatureAttachment>
-    </cac:Signature>
+    {% include 'partials/signature.xml.twig' %}
     <cac:AccountingSupplierParty>
         <cbc:CustomerAssignedAccountID>{{ emp.ruc }}</cbc:CustomerAssignedAccountID>
         <cbc:AdditionalAccountID>6</cbc:AdditionalAccountID>
@@ -42,10 +26,19 @@
         <cbc:LineID>{{ loop.index }}</cbc:LineID>
         <cbc:DocumentTypeCode>{{ det.tipoDoc }}</cbc:DocumentTypeCode>
         <cbc:ID>{{ det.serieNro }}</cbc:ID>
+        {% if det.clienteNro or det.clienteTipo %}
         <cac:AccountingCustomerParty>
             <cbc:CustomerAssignedAccountID>{{ det.clienteNro }}</cbc:CustomerAssignedAccountID>
             <cbc:AdditionalAccountID>{{ det.clienteTipo }}</cbc:AdditionalAccountID>
+            {% if det.clienteNombre %}
+            <cac:Party>
+                <cac:PartyLegalEntity>
+                    <cbc:RegistrationName><![CDATA[{{ det.clienteNombre|raw }}]]></cbc:RegistrationName>
+                </cac:PartyLegalEntity>
+            </cac:Party>
+            {% endif %}
         </cac:AccountingCustomerParty>
+        {% endif %}
         {% if det.docReferencia %}
         <cac:BillingReference>
             <cac:InvoiceDocumentReference>
@@ -92,11 +85,23 @@
             <cbc:InstructionID>04</cbc:InstructionID>
         </sac:BillingPayment>
         {% endif %}
+        {# 05-Gratuitas: desactivado por SUNAT desde 2027-01-01, reemplazado por 06, 07, 08 y 09 #}
         {% if det.mtoOperGratuitas %}
         <sac:BillingPayment>
             <cbc:PaidAmount currencyID="{{ doc.moneda }}">{{ det.mtoOperGratuitas|n_format }}</cbc:PaidAmount>
             <cbc:InstructionID>05</cbc:InstructionID>
         </sac:BillingPayment>
+        {% endif %}
+        {% set gra = det.gratuitas %}
+        {% if gra %}
+        {% for code, mto in {'06': gra.mtoGravadas, '07': gra.mtoExoneradas, '08': gra.mtoInafectas, '09': gra.mtoExportacion} %}
+        {% if mto %}
+        <sac:BillingPayment>
+            <cbc:PaidAmount currencyID="{{ doc.moneda }}">{{ mto|n_format }}</cbc:PaidAmount>
+            <cbc:InstructionID>{{ code }}</cbc:InstructionID>
+        </sac:BillingPayment>
+        {% endif %}
+        {% endfor %}
         {% endif %}
         {% if det.mtoOtrosCargos %}
         <cac:AllowanceCharge>
@@ -133,6 +138,25 @@
                         <cbc:ID>1000</cbc:ID>
                         <cbc:Name>IGV</cbc:Name>
                         <cbc:TaxTypeCode>VAT</cbc:TaxTypeCode>
+                    </cac:TaxScheme>
+                </cac:TaxCategory>
+            </cac:TaxSubtotal>
+        </cac:TaxTotal>
+        {% endif %}
+        {% if gra and gra.mtoIgv %}
+        {% set igvGra = gra.mtoIgv|n_format %}
+        <cac:TaxTotal>
+            <cbc:TaxAmount currencyID="{{ doc.moneda }}">{{ igvGra }}</cbc:TaxAmount>
+            <cac:TaxSubtotal>
+                <cbc:TaxAmount currencyID="{{ doc.moneda }}">{{ igvGra }}</cbc:TaxAmount>
+                <cac:TaxCategory>
+                    {% if det.porcentajeIgv is not null %}
+                        <cbc:Percent>{{ det.porcentajeIgv|n_format }}</cbc:Percent>
+                    {% endif %}
+                    <cac:TaxScheme>
+                        <cbc:ID>9996</cbc:ID>
+                        <cbc:Name>GRA</cbc:Name>
+                        <cbc:TaxTypeCode>FRE</cbc:TaxTypeCode>
                     </cac:TaxScheme>
                 </cac:TaxCategory>
             </cac:TaxSubtotal>
@@ -189,4 +213,3 @@
     </sac:SummaryDocumentsLine>
     {% endfor %}
 </SummaryDocuments>
-{% endapply %}
