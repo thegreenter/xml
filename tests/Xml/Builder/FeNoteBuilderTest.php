@@ -10,27 +10,33 @@ declare(strict_types=1);
 
 namespace Tests\Greenter\Xml\Builder;
 
-use Greenter\Data\Generator\NoteStore;
+use Tests\Fixtures\Generator\NoteStore;
+use Greenter\Model\Sale\DetailAttribute;
 use Greenter\Model\Sale\Note;
 use PHPUnit\Framework\TestCase;
 
 /**
  * Class FeNoteBuilderTest
- * @package tests\Greenter\Xml\Builder
  */
 class FeNoteBuilderTest extends TestCase
 {
     use FeBuilderTrait;
     use XsdValidatorTrait;
+    use ContratoTrait;
 
     public function testCreateXmlCreditNote()
     {
+        /**@var $note Note*/
         $note = $this->createDocument(NoteStore::class);
+        $note->setTotalExoneradas(100)
+            ->setTotalInafectas(50);
 
         $xml = $this->build($note);
 
+//        file_put_contents('notecr.xml', $xml);
         $this->assertNotEmpty($xml);
         $this->assertSchema($xml);
+        $this->assertZeroTaxAmountFormat($xml, 2);
     }
 
     public function testCreateXmlDebitNote()
@@ -38,10 +44,49 @@ class FeNoteBuilderTest extends TestCase
         /**@var $note Note*/
         $note = $this->createDocument(NoteStore::class);
         $note->setTipoDoc('08');
+        $note->setTotalExoneradas(100)
+            ->setTotalInafectas(50);
 
         $xml = $this->build($note);
 
+//        file_put_contents('notedb.xml', $xml);
         $this->assertNotEmpty($xml);
+        $this->assertSchema($xml);
+        $this->assertZeroTaxAmountFormat($xml, 2);
+    }
+
+    /**
+     * @dataProvider tiposDeNota
+     */
+    public function testContratoDeColaboracion(string $tipo)
+    {
+        /**@var $note Note*/
+        $note = $this->createDocument(NoteStore::class);
+        $note->setTipoDoc($tipo);
+
+        $this->assertContrato($this->build($this->conContrato($note)));
+    }
+
+    /**
+     * Un atributo de línea cuyo valor es '0' se escribe también en las notas, como en la factura;
+     * sin valor (null), no se escribe el cbc:Value.
+     *
+     * @dataProvider tiposDeNota
+     */
+    public function testAtributoDeLineaConValorCero(string $tipo)
+    {
+        /**@var $note Note*/
+        $note = $this->createDocument(NoteStore::class);
+        $note->setTipoDoc($tipo);
+        $note->getItems()[0]->setAtributos([
+            (new DetailAttribute())->setCodigo('7022')->setNombre('Indicador de bien normalizado')->setValor('0'),
+            (new DetailAttribute())->setCodigo('7020')->setNombre('Partida arancelaria'),
+        ]);
+
+        $xml = $this->build($note);
+
+        $this->assertMatchesRegularExpression('#<cbc:NameCode[^>]*>7022</cbc:NameCode>\s*<cbc:Value>0</cbc:Value>#', $xml);
+        $this->assertDoesNotMatchRegularExpression('#<cbc:NameCode[^>]*>7020</cbc:NameCode>\s*<cbc:Value>#', $xml);
         $this->assertSchema($xml);
     }
 
@@ -49,15 +94,19 @@ class FeNoteBuilderTest extends TestCase
     {
         /**@var $note Note*/
         $note = $this->createDocument(NoteStore::class);
-        $filename = $note->getName();
 
-        $this->assertEquals($this->getFilename($note), $filename);
+        $this->assertEquals($this->getFilename($note), $note->getName());
     }
 
-    private function getFileName(Note $note)
+    public function tiposDeNota()
+    {
+        return [['07'], ['08']];
+    }
+
+    private function getFilename(Note $note)
     {
         $parts = [
-            $note->getCompany()->getRuc(),
+            $note->getEmisor()->getRuc(),
             $note->getTipoDoc(),
             $note->getSerie(),
             $note->getCorrelativo(),

@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace Tests\Greenter\Xml\Builder;
 
 use Greenter\Builder\BuilderInterface;
-use Greenter\Data\Generator\BoletaStore;
-use Greenter\Data\Generator\Despatch2022Store;
-use Greenter\Data\Generator\DespatchStore;
-use Greenter\Data\Generator\InvoiceDiscountStore;
-use Greenter\Data\Generator\InvoiceFullStore;
-use Greenter\Data\Generator\InvoiceIcbperStore;
-use Greenter\Data\Generator\InvoiceIvapStore;
-use Greenter\Data\Generator\InvoicePagoCreditoStore;
-use Greenter\Data\Generator\InvoiceStore;
-use Greenter\Data\Generator\NoteStore;
-use Greenter\Data\Generator\PerceptionStore;
-use Greenter\Data\Generator\RetentionStore;
-use Greenter\Data\Generator\ReversionStore;
-use Greenter\Data\Generator\SummaryIcbperStore;
-use Greenter\Data\Generator\SummaryStore;
-use Greenter\Data\Generator\VoidedStore;
+use Tests\Fixtures\Generator\BoletaStore;
+use Tests\Fixtures\Generator\DespatchStore;
+use Tests\Fixtures\Generator\InvoiceDiscountStore;
+use Tests\Fixtures\Generator\InvoiceFullStore;
+use Tests\Fixtures\Generator\InvoiceIcbperStore;
+use Tests\Fixtures\Generator\InvoiceIvapStore;
+use Tests\Fixtures\Generator\InvoicePagoCreditoStore;
+use Tests\Fixtures\Generator\InvoiceStore;
+use Tests\Fixtures\Generator\NoteStore;
+use Tests\Fixtures\Generator\PerceptionStore;
+use Tests\Fixtures\Generator\RetentionStore;
+use Tests\Fixtures\Generator\ReversionStore;
+use Tests\Fixtures\Generator\SummaryIcbperStore;
+use Tests\Fixtures\Generator\SummaryStore;
+use Tests\Fixtures\Generator\VoidedStore;
 use Greenter\Model\Client\Client;
 use Greenter\Model\Company\Address;
 use Greenter\Model\Despatch\Autorizacion;
@@ -96,19 +95,8 @@ class GoldenXmlTest extends TestCase
 
     public function documentProvider(): array
     {
-        $ubl20 = function (BaseSale $doc) {
-            $doc->setUblVersion('2.0');
-        };
-        $ubl21 = function (BaseSale $doc) {
-            $doc->setUblVersion('2.1');
-        };
-        $debitNote20 = function (Note $note) use ($ubl20) {
+        $debitNote = function (Note $note) {
             $note->setTipoDoc('08')->setCodMotivo('01');
-            $ubl20($note);
-        };
-        $debitNote21 = function (Note $note) use ($ubl21) {
-            $note->setTipoDoc('08')->setCodMotivo('01');
-            $ubl21($note);
         };
 
         $contrato = function (BaseSale $doc) {
@@ -117,21 +105,20 @@ class GoldenXmlTest extends TestCase
                     ->setNumero('CCE-2026-014')
                     ->setDescripcion('CONSORCIO VIAL DEL SUR')
                     ->setPorcentaje(35.5))
-                ->setParticipantes([(new Client())->setTipoDoc('6')->setNumDoc('20601234567')->setRznSocial('CONSTRUCTORA ANDINA S.A.C.')]);
+                ->setParticipantes([(new Client())->setTipoDoc('6')->setNumDoc('20601234567')->setRazonSocial('CONSTRUCTORA ANDINA S.A.C.')]);
         };
-        $invoiceFeatures = function (Invoice $inv) use ($ubl21, $contrato) {
-            $ubl21($inv);
+        $invoiceFeatures = function (Invoice $inv) use ($contrato) {
             $contrato($inv);
             $inv->setIncoterm('FOB')
                 ->setDireccionDestino((new Address())
-                    ->setUbigueo('230101')->setUrbanizacion('ZOFRATACNA')->setProvincia('TACNA')
+                    ->setUbigeo('230101')->setUrbanizacion('ZOFRATACNA')->setProvincia('TACNA')
                     ->setDepartamento('TACNA')->setDistrito('TACNA')
-                    ->setDireccion('CARRETERA PANAMERICANA SUR KM 1308')->setCodigoPais('PE'))
+                    ->setDireccion('CARRETERA PANAMERICANA SUR KM 1308')->setPais('PE'))
                 ->setAgenteVentas((new Client())->setTipoDoc('6')->setNumDoc('20100123456'))
                 ->setMedioPago((new MedioPago())->setCodigo('006')->setAutorizacion('VISA-482913'));
-            $inv->getDetails()[0]->setTransporteCarga((new TransporteCarga())
-                ->setOrigen((new Address())->setUbigueo('150101')->setDireccion('AV. ARGENTINA 2450, LIMA'))
-                ->setDestino((new Address())->setUbigueo('040101')->setDireccion('CALLE MERCADERES 120, AREQUIPA'))
+            $inv->getItems()[0]->setTransporteCarga((new TransporteCarga())
+                ->setOrigen((new Address())->setUbigeo('150101')->setDireccion('AV. ARGENTINA 2450, LIMA'))
+                ->setDestino((new Address())->setUbigeo('040101')->setDireccion('CALLE MERCADERES 120, AREQUIPA'))
                 ->setDetalleViaje('LIMA - AREQUIPA, CARGA GENERAL')
                 ->setValorReferencial(1200.0)
                 ->setValorCargaEfectiva(1000.0)
@@ -150,56 +137,48 @@ class GoldenXmlTest extends TestCase
                         ->setValorReferencialTm(40.0)
                         ->setRetornoVacio(false)])]));
         };
-        $debitNoteFeatures = function (Note $note) use ($debitNote21, $contrato) {
-            $debitNote21($note);
+        $debitNoteFeatures = function (Note $note) use ($debitNote, $contrato) {
+            $debitNote($note);
             $contrato($note);
             $note->setDetraccion((new Detraction())
-                ->setCodBienDetraccion('014')
-                ->setCodMedioPago('001')
-                ->setCtaBanco('0004-3342343243')
-                ->setPercent(4.00)
-                ->setMount(37.76));
+                ->setCodBien('014')
+                ->setMedioPago('001')
+                ->setCuenta('0004-3342343243')
+                ->setPorcentaje(4.00)
+                ->setMonto(37.76));
         };
         $despatchFeatures = function (Despatch $despatch) {
             $envio = $despatch->getEnvio();
-            $envio->setAutorizacion((new Autorizacion())->setNumero('AUT-REM-2026-01')->setCodEmisor('06'))
+            $envio->setAutorizacionRemitente((new Autorizacion())->setNumero('AUT-REM-2026-01')->setEntidad('06'))
                 ->setContenedores([
                     (new Contenedor())->setNumero('MSKU1234567')->setPrecinto('PE45879'),
                     (new Contenedor())->setNumero('TGHU7654321'),
                 ]);
-            $envio->getTransportista()->setAutorizacion((new Autorizacion())->setNumero('AUT-TRA-77')->setCodEmisor('10'));
+            $envio->getTransportista()->setAutorizacion((new Autorizacion())->setNumero('AUT-TRA-77')->setEntidad('10'));
             $envio->getPartida()->setLatitud(-12.04637)->setLongitud(-77.04279412);
             $envio->getLlegada()->setLatitud(-16.409047)->setLongitud(-71.537451);
-            $despatch->getDetails()[0]->setCodProdGS1('7750182000014');
+            $despatch->getItems()[0]->setGtin('7750182000014');
         };
 
         return [
-            'invoice20' => [InvoiceStore::class, $ubl20],
-            'invoice21' => [InvoiceStore::class, $ubl21],
-            'invoice20-full' => [InvoiceFullStore::class, $ubl20],
-            'invoice21-full' => [InvoiceFullStore::class, $ubl21],
-            'invoice21-discount' => [InvoiceDiscountStore::class, null],
-            'invoice21-icbper' => [InvoiceIcbperStore::class, null],
-            'invoice21-ivap' => [InvoiceIvapStore::class, null],
-            'invoice21-credito' => [InvoicePagoCreditoStore::class, null],
-            'boleta21' => [BoletaStore::class, null],
-            'notacr20' => [NoteStore::class, $ubl20],
-            'notacr21' => [NoteStore::class, $ubl21],
-            'notadb20' => [NoteStore::class, $debitNote20],
-            'notadb21' => [NoteStore::class, $debitNote21],
-            'invoice21-features' => [InvoiceFullStore::class, $invoiceFeatures],
-            'notacr21-contrato' => [NoteStore::class, function (Note $note) use ($ubl21, $contrato) {
-                $ubl21($note);
-                $contrato($note);
-            }],
-            'notadb21-features' => [NoteStore::class, $debitNoteFeatures],
-            'despatch2022-features' => [Despatch2022Store::class, $despatchFeatures],
+            'invoice' => [InvoiceStore::class, null],
+            'invoice-full' => [InvoiceFullStore::class, null],
+            'invoice-discount' => [InvoiceDiscountStore::class, null],
+            'invoice-icbper' => [InvoiceIcbperStore::class, null],
+            'invoice-ivap' => [InvoiceIvapStore::class, null],
+            'invoice-credito' => [InvoicePagoCreditoStore::class, null],
+            'invoice-features' => [InvoiceFullStore::class, $invoiceFeatures],
+            'boleta' => [BoletaStore::class, null],
+            'notacr' => [NoteStore::class, null],
+            'notacr-contrato' => [NoteStore::class, $contrato],
+            'notadb' => [NoteStore::class, $debitNote],
+            'notadb-features' => [NoteStore::class, $debitNoteFeatures],
             'summary' => [SummaryStore::class, null],
             'summary-icbper' => [SummaryIcbperStore::class, null],
             'voided' => [VoidedStore::class, null],
             'reversion' => [ReversionStore::class, null],
             'despatch' => [DespatchStore::class, null],
-            'despatch2022' => [Despatch2022Store::class, null],
+            'despatch-features' => [DespatchStore::class, $despatchFeatures],
             'perception' => [PerceptionStore::class, null],
             'retention' => [RetentionStore::class, null],
         ];

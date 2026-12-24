@@ -6,8 +6,8 @@ namespace Tests\Greenter\Xml\Builder;
 
 use DOMDocument;
 use DOMXPath;
-use Greenter\Data\Generator\Despatch2022Store;
-use Greenter\Data\Generator\InvoiceFullStore;
+use Tests\Fixtures\Generator\DespatchStore;
+use Tests\Fixtures\Generator\InvoiceFullStore;
 use Greenter\Model\Company\Address;
 use Greenter\Model\Despatch\Despatch;
 use Greenter\Model\Sale\Invoice;
@@ -34,9 +34,8 @@ class XmlEscapeTest extends TestCase
     {
         /** @var Invoice $invoice */
         $invoice = $this->createDocument(InvoiceFullStore::class);
-        $invoice->setUblVersion('2.1');
-        $invoice->getCompany()->setRazonSocial(self::CDATA_TEXT);
-        $invoice->getDetails()[0]->setDescripcion(self::CDATA_TEXT);
+        $invoice->getEmisor()->setRazonSocial(self::CDATA_TEXT);
+        $invoice->getItems()[0]->setDescripcion(self::CDATA_TEXT);
 
         $xml = (new InvoiceBuilder($options))->build($invoice);
         $xpath = $this->loadXpath($xml);
@@ -60,12 +59,11 @@ class XmlEscapeTest extends TestCase
     {
         /** @var Invoice $invoice */
         $invoice = $this->createDocument(InvoiceFullStore::class);
-        $invoice->setUblVersion('2.1');
         $invoice->setDireccionDestino((new Address())
-            ->setUbigueo('230101')
+            ->setUbigeo('230101')
             ->setUrbanizacion(self::PLAIN_TEXT)
             ->setDireccion(self::CDATA_TEXT)
-            ->setCodigoPais('PE'));
+            ->setPais('PE'));
 
         $xml = (new InvoiceBuilder($options))->build($invoice);
         $xpath = $this->loadXpath($xml);
@@ -81,9 +79,9 @@ class XmlEscapeTest extends TestCase
     public function testDespatchPlainValues(array $options): void
     {
         /** @var Despatch $despatch */
-        $despatch = $this->createDocument(Despatch2022Store::class);
+        $despatch = $this->createDocument(DespatchStore::class);
         $despatch->getEnvio()->getLlegada()->setDireccion(self::PLAIN_TEXT);
-        $despatch->getEnvio()->setDesTraslado(self::PLAIN_TEXT);
+        $despatch->getEnvio()->setMotivo(self::PLAIN_TEXT);
 
         $xml = (new DespatchBuilder($options))->build($despatch);
         $xpath = $this->loadXpath($xml);

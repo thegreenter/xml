@@ -1,4 +1,4 @@
-{# Otros participantes asociados a la transacción (cac:ShareholderParty del adquirente): factura y notas 2.1. #}
+{# Otros participantes asociados a la transacción (cac:ShareholderParty del adquirente): factura y notas. #}
 {% for participante in participantes ?? [] %}
 <cac:ShareholderParty>
     <cac:Party>
@@ -6,7 +6,7 @@
             <cbc:ID schemeID="{{ participante.tipoDoc }}">{{ participante.numDoc }}</cbc:ID>
         </cac:PartyIdentification>
         <cac:PartyLegalEntity>
-            <cbc:RegistrationName><![CDATA[{{ participante.rznSocial|raw }}]]></cbc:RegistrationName>
+            <cbc:RegistrationName><![CDATA[{{ participante.razonSocial|raw }}]]></cbc:RegistrationName>
         </cac:PartyLegalEntity>
     </cac:Party>
 </cac:ShareholderParty>

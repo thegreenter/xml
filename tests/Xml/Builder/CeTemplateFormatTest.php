@@ -6,8 +6,9 @@ namespace Tests\Greenter\Xml\Builder;
 
 use DOMDocument;
 use DOMXPath;
-use Greenter\Data\Generator\PerceptionStore;
-use Greenter\Data\Generator\RetentionStore;
+use Tests\Fixtures\Generator\PerceptionStore;
+use Tests\Fixtures\Generator\RetentionStore;
+use Greenter\Model\Client\Client;
 use Greenter\Model\Company\Address;
 use Greenter\Model\Perception\Perception;
 use Greenter\Model\Retention\Retention;
@@ -30,8 +31,8 @@ class CeTemplateFormatTest extends TestCase
     public function testDomicilioEmisorConUrbanizacion(string $store)
     {
         $doc = $this->createDocument($store);
-        $doc->getCompany()->getAddress()
-            ->setUbigueo('150101')
+        $doc->getEmisor()->getDomicilio()
+            ->setUbigeo('150101')
             ->setDireccion('AV LOS OLIVOS 123')
             ->setUrbanizacion('CASUARINAS')
             ->setProvincia('HUAURA')
@@ -60,7 +61,7 @@ class CeTemplateFormatTest extends TestCase
     public function testEmisorSinDatosOpcionales(string $store)
     {
         $doc = $this->createDocument($store);
-        $doc->getCompany()->setNombreComercial(null)->setAddress(null);
+        $doc->getEmisor()->setNombreComercial(null)->setDomicilio(null);
 
         $xml = $this->build($doc);
         $xpath = $this->xpath($xml);
@@ -76,7 +77,7 @@ class CeTemplateFormatTest extends TestCase
     public function testDomicilioEmisorParcialSinTagsVacios(string $store)
     {
         $doc = $this->createDocument($store);
-        $doc->getCompany()->setAddress((new Address())->setDireccion('AV LOS OLIVOS 123'));
+        $doc->getEmisor()->setDomicilio((new Address())->setDireccion('AV LOS OLIVOS 123'));
 
         $xml = $this->build($doc);
         $xpath = $this->xpath($xml);
@@ -93,10 +94,10 @@ class CeTemplateFormatTest extends TestCase
     public function testNombreComercialYDomicilioReceptor(string $store)
     {
         $doc = $this->createDocument($store);
-        $doc->getProveedor()
+        $this->receptor($doc)
             ->setNombreComercial('MI TIENDA & CIA')
-            ->setAddress((new Address())
-                ->setUbigueo('150203')
+            ->setDomicilio((new Address())
+                ->setUbigeo('150203')
                 ->setDireccion('JR. NIQUEL 123')
                 ->setUrbanizacion('INDUSTRIAL')
                 ->setProvincia('BARRANCA')
@@ -132,7 +133,7 @@ class CeTemplateFormatTest extends TestCase
     public function testReceptorSinDatosOpcionales(string $store)
     {
         $doc = $this->createDocument($store);
-        $doc->getProveedor()->setNombreComercial(null)->setAddress(null);
+        $this->receptor($doc)->setNombreComercial(null)->setDomicilio(null);
 
         $xml = $this->build($doc);
         $xpath = $this->xpath($xml);
@@ -153,7 +154,7 @@ class CeTemplateFormatTest extends TestCase
     public function testRazonSocialReceptorSinEscapar(string $store)
     {
         $doc = $this->createDocument($store);
-        $doc->getProveedor()->setRznSocial('PEREZ & HIJOS S.A.C.');
+        $this->receptor($doc)->setRazonSocial('PEREZ & HIJOS S.A.C.');
 
         $builders = [Perception::class => PerceptionBuilder::class, Retention::class => RetentionBuilder::class];
         $builder = new $builders[get_class($doc)](['cache' => false, 'strict_variables' => true]);
@@ -165,9 +166,6 @@ class CeTemplateFormatTest extends TestCase
     /**
      * Monto de redondeo del importe total cobrado/pagado (n(12,2), PEN).
      *
-     * El XSD incluido en greenter/ubl-validator 2.3 aún no define
-     * cbc:PayableRoundingAmount, por eso aquí no se valida el esquema.
-     *
      * @dataProvider storeProvider
      */
     public function testMontoRedondeo(string $store, string $totalTag)
@@ -175,7 +173,9 @@ class CeTemplateFormatTest extends TestCase
         $doc = $this->createDocument($store);
         $doc->setRedondeo(-0.02);
 
-        $xpath = $this->xpath($this->build($doc));
+        $xml = $this->build($doc);
+        $this->assertSchema($xml);
+        $xpath = $this->xpath($xml);
         $node = $xpath->query("/*/cbc:PayableRoundingAmount")->item(0);
 
         $this->assertNotNull($node);
@@ -183,10 +183,12 @@ class CeTemplateFormatTest extends TestCase
         $this->assertSame('PEN', $node->getAttribute('currencyID'));
         $names = $this->childNames($xpath, "/*");
         $pos = array_search('cbc:PayableRoundingAmount', $names, true);
-        $this->assertSame($totalTag, $names[$pos - 1]);
+        $this->assertSame($totalTag, $names[$pos + 1]);
 
         $doc->setRedondeo(0.3);
-        $this->assertSame('0.30', $this->xpath($this->build($doc))->evaluate("string(/*/cbc:PayableRoundingAmount)"));
+        $xml = $this->build($doc);
+        $this->assertSchema($xml);
+        $this->assertSame('0.30', $this->xpath($xml)->evaluate("string(/*/cbc:PayableRoundingAmount)"));
     }
 
     /**
@@ -206,6 +208,14 @@ class CeTemplateFormatTest extends TestCase
             'percepcion' => [PerceptionStore::class, 'sac:SUNATTotalCashed'],
             'retencion' => [RetentionStore::class, 'sac:SUNATTotalPaid'],
         ];
+    }
+
+    /**
+     * Receptor del comprobante: cliente en percepción, proveedor en retención.
+     */
+    private function receptor(Perception|Retention $doc): Client
+    {
+        return $doc instanceof Perception ? $doc->getCliente() : $doc->getProveedor();
     }
 
     /**

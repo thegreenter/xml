@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 namespace Tests\Greenter\Xml\Builder;
 
-use Greenter\Data\Generator\RetentionStore;
+use Tests\Fixtures\Generator\RetentionStore;
 use Greenter\Model\Retention\Retention;
 use PHPUnit\Framework\TestCase;
 
@@ -30,7 +30,7 @@ class CeRetentionBuilderTest extends TestCase
     public function testRetentionProvinciaYDepartamento()
     {
         $retention = $this->createDocument(RetentionStore::class);
-        $retention->getCompany()->getAddress()->setProvincia('HUAURA')->setDepartamento('LIMA');
+        $retention->getEmisor()->getDomicilio()->setProvincia('HUAURA')->setDepartamento('LIMA');
 
         $xml = $this->build($retention);
 
@@ -70,7 +70,7 @@ class CeRetentionBuilderTest extends TestCase
     private function getFileName(Retention $retention)
     {
         $parts = [
-            $retention->getCompany()->getRuc(),
+            $retention->getEmisor()->getRuc(),
             '20',
             $retention->getSerie(),
             $retention->getCorrelativo(),

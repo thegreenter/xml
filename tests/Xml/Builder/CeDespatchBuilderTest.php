@@ -10,11 +10,11 @@ declare(strict_types=1);
 
 namespace Tests\Greenter\Xml\Builder;
 
-use Greenter\Data\Generator\Despatch2022Store;
-use Greenter\Data\Generator\DespatchStore;
+use Tests\Fixtures\Generator\DespatchStore;
 use Greenter\Model\Despatch\Autorizacion;
 use Greenter\Model\Despatch\Contenedor;
 use Greenter\Model\Despatch\Despatch;
+use Greenter\Model\Sale\DetailAttribute;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -35,26 +35,17 @@ class CeDespatchBuilderTest extends TestCase
         $this->assertSchema($xml);
     }
 
-    public function testCreateXmlDespatch2022()
-    {
-        $despatch = $this->createDocument(Despatch2022Store::class);
-
-        $xml = $this->build($despatch);
-
-        $this->assertSchema($xml);
-    }
-
     public function testAutorizacionesEspecialesYContenedoresConPrecinto()
     {
         /** @var Despatch $despatch */
-        $despatch = $this->createDocument(Despatch2022Store::class);
+        $despatch = $this->createDocument(DespatchStore::class);
         $envio = $despatch->getEnvio();
-        $envio->setAutorizacion((new Autorizacion())->setNumero('AUT-REM-2026-01')->setCodEmisor('06'))
+        $envio->setAutorizacionRemitente((new Autorizacion())->setNumero('AUT-REM-2026-01')->setEntidad('06'))
             ->setContenedores([
                 (new Contenedor())->setNumero('MSKU1234567')->setPrecinto('PE45879'),
                 (new Contenedor())->setNumero('TGHU7654321'),
             ]);
-        $envio->getTransportista()->setAutorizacion((new Autorizacion())->setNumero('AUT-TRA-77')->setCodEmisor('10'));
+        $envio->getTransportista()->setAutorizacion((new Autorizacion())->setNumero('AUT-TRA-77')->setEntidad('10'));
 
         $xml = $this->build($despatch);
         $doc = new \DOMDocument();
@@ -90,13 +81,13 @@ class CeDespatchBuilderTest extends TestCase
     public function testGeorreferenciaGtinYMtcVacio()
     {
         /** @var Despatch $despatch */
-        $despatch = $this->createDocument(Despatch2022Store::class);
+        $despatch = $this->createDocument(DespatchStore::class);
         $envio = $despatch->getEnvio();
         $envio->getPartida()->setLatitud(-12.04637)->setLongitud(-77.04279412);
         $envio->getLlegada()->setLatitud(-16.409047)->setLongitud(-71.537451);
-        $envio->getTransportista()->setNroMtc(null);
-        $despatch->getDetails()[0]->setCodProdGS1('7750182000014');
-        $despatch->getDetails()[1]->setCodProdGS1('1234567');
+        $envio->getTransportista()->setRegistroMtc(null);
+        $despatch->getItems()[0]->setGtin('7750182000014');
+        $despatch->getItems()[1]->setGtin('1234567');
 
         $xml = $this->build($despatch);
         $doc = new \DOMDocument();
@@ -134,10 +125,39 @@ class CeDespatchBuilderTest extends TestCase
         $this->assertSchema($xml);
     }
 
+    /**
+     * Un atributo de línea cuyo valor es '0' se escribe: el indicador de bien normalizado (7022)
+     * y el de contenedor vacío (7028) son '0' o '1', y las reglas de GRE piden el cbc:Value
+     * siempre que el concepto existe. Sin valor (null), no se escribe el tag.
+     */
+    public function testAtributoDeLineaConValorCero()
+    {
+        /** @var Despatch $despatch */
+        $despatch = $this->createDocument(DespatchStore::class);
+        $despatch->getItems()[0]->setAtributos([
+            (new DetailAttribute())->setCodigo('7028')->setNombre('Indicador de contenedor vacio')->setValor('0'),
+            (new DetailAttribute())->setCodigo('7022')->setNombre('Indicador de bien normalizado')->setValor('1'),
+            (new DetailAttribute())->setCodigo('7020')->setNombre('Partida arancelaria'),
+        ]);
+
+        $xml = $this->build($despatch);
+        $doc = new \DOMDocument();
+        $doc->loadXML($xml);
+        $xpath = new \DOMXPath($doc);
+        $xpath->registerNamespace('cac', 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2');
+        $xpath->registerNamespace('cbc', 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2');
+        $prop = '/*/cac:DespatchLine[1]/cac:Item/cac:AdditionalItemProperty';
+
+        $this->assertSame(1, $xpath->query("{$prop}[cbc:NameCode='7028']/cbc:Value")->length);
+        $this->assertSame('0', $xpath->evaluate("string({$prop}[cbc:NameCode='7028']/cbc:Value)"));
+        $this->assertSame('1', $xpath->evaluate("string({$prop}[cbc:NameCode='7022']/cbc:Value)"));
+        $this->assertSame(0, $xpath->query("{$prop}[cbc:NameCode='7020']/cbc:Value")->length);
+    }
+
     public function testSinGeorreferenciaNiGtinNoSeEscriben()
     {
         /** @var Despatch $despatch */
-        $despatch = $this->createDocument(Despatch2022Store::class);
+        $despatch = $this->createDocument(DespatchStore::class);
 
         $xml = $this->build($despatch);
         $this->assertStringNotContainsString('<cac:LocationCoordinate>', $xml);
@@ -145,10 +165,10 @@ class CeDespatchBuilderTest extends TestCase
         $this->assertStringContainsString('<cbc:CompanyID>', $xml);
     }
 
-    public function testContenedoresComoTextoSiguenComoAntes()
+    public function testContenedoresSinDatosOpcionales()
     {
         /** @var Despatch $despatch */
-        $despatch = $this->createDocument(Despatch2022Store::class);
+        $despatch = $this->createDocument(DespatchStore::class);
 
         $xml = $this->build($despatch);
         $this->assertStringContainsString('<cbc:ID>1</cbc:ID>', $xml);
@@ -169,7 +189,7 @@ class CeDespatchBuilderTest extends TestCase
     private function getFileName(Despatch $despatch)
     {
         $parts = [
-            $despatch->getCompany()->getRuc(),
+            $despatch->getEmisor()->getRuc(),
             '09',
             $despatch->getSerie(),
             $despatch->getCorrelativo(),
